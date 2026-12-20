@@ -1,9 +1,9 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [feature/build-43-web]
   pull_request:
-    branches: [main]
+    branches: [feature/build-43-web]
 permissions:
   contents: read
 jobs:
