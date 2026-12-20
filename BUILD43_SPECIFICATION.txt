@@ -1,0 +1,758 @@
+FLASHCARDS WEB APP — STANDALONE BUILD 43 DEVELOPMENT PROMPT
+Reviewed and strengthened edition
+
+PURPOSE
+Build a simple, fast, modular, installable Flashcards Progressive Web App (PWA) for Android and Windows browsers. This document is the authoritative Build 43 specification. It is self-contained: do not rely on another prompt, repository, earlier conversation, or undocumented behaviour.
+
+The Build 42 Android source package and design/sample files may be supplied as reference material. Use them to understand established product behaviour, visual language and CSV compatibility. They are references, not permission to modify the Android application. If a detail in this prompt conflicts with a reference implementation, this prompt wins. Record material differences in docs/decisions.md.
+
+0. HOW TO USE THIS PROMPT
+
+1. Read the whole document before implementation. Do not start coding after reading only the first section.
+2. Treat “MUST” as mandatory and “SHOULD” as expected. A deviation from a SHOULD requires a short reason in docs/decisions.md.
+3. Do not silently invent product behaviour where the specification is incomplete. Record the ambiguity and choose the safest reversible behaviour. Ask the owner only if the ambiguity blocks a data-safety or core workflow decision.
+4. Implement in the phases in section 16. Complete and validate one phase before starting the next.
+5. Do not modify the Android repository or app. Do not merge, publish, or deploy without the required approvals in section 17.
+6. At the end, provide the implementation report and evidence checklist in section 17. Never claim a test, device check, deployment, or release passed unless it was actually run and its result was captured.
+
+1. ROLE, OUTCOME AND PRIORITIES
+
+Act as principal software architect, senior frontend engineer, QA lead and DevOps engineer.
+
+Build “Flashcards”, a static, installable PWA for Android and Windows browsers. It must work offline after its first successful load. Each user’s data stays in that user’s browser profile. There is no login, server database, account, cloud sync or backend.
+
+Hosting target: GitHub Pages project site from a public repository:
+- Expected owner: educationalsunil
+- Expected repository: flashcards-web
+- Expected URL: https://educationalsunil.github.io/flashcards-web/
+
+Verify repository ownership, visibility, Pages configuration and actual deployment URL before deployment. If values differ, report the verified values and request approval before changing the target.
+
+Priorities, in this order:
+1. Protect user data and make failures recoverable.
+2. Preserve the behaviours and data formats specified here.
+3. Keep the application easy to understand and operate.
+4. Use a small, modular architecture with clear boundaries.
+5. Make the app fast and responsive on modest Android devices and Windows browsers.
+6. Automate meaningful tests and regression checks.
+7. Make future enhancements possible without premature abstraction.
+8. Add no feature outside the specified scope without approval.
+
+2. SCOPE AND TECHNOLOGY
+
+In scope: all functional requirements in sections 5–15.
+
+Out of scope:
+- Any change to the Android app or Android repository.
+- Native wrappers: Capacitor, Tauri, Cordova or equivalent.
+- TypeScript, JSDoc type-checking or a frontend framework.
+- Backend, serverless functions, accounts, cloud sync, analytics, ads or telemetry.
+- Translation to any language other than Hindi.
+- Third-party scripts, fonts or runtime libraries.
+- Network requests other than the explicitly approved Hindi translation provider and user-initiated Google Search navigation.
+
+Technology:
+- Vanilla JavaScript using native ES modules.
+- Zero runtime dependencies. Production code may import browser APIs and first-party application modules only.
+- Node.js 22 LTS. Pin the version in .nvmrc and package.json engines.
+- Pin exact development dependency versions and commit package-lock.json.
+- Vite for local development and production build.
+- Vitest for unit and integration tests.
+- jsdom for DOM-level tests where appropriate.
+- fake-indexeddb for IndexedDB tests.
+- Playwright for browser end-to-end tests.
+- @axe-core/playwright for automated accessibility checks.
+- ESLint and Prettier for code quality and consistent formatting.
+- Madge or an equivalent deterministic check for circular dependencies.
+
+Do not add a dependency merely because it is convenient. Explain any proposed additional development dependency in docs/decisions.md before adopting it. No development dependency may become a runtime dependency.
+
+3. FINAL BUILD 43 DECISIONS
+
+D01 Platform: static PWA on GitHub Pages; no native wrapper.
+D02 Stack: Vanilla JavaScript, native ES modules, zero runtime dependencies.
+D03 Persistence: IndexedDB is the only application-data store. Do not store application data in localStorage.
+D04 Deck identity: each deck has a stable UUID and a unique non-empty name.
+D05 Card identity: each card has a stable UUID. Import merge/review-state matching uses the content identity in section 5.3.
+D06 Review state: flag (true/false) plus rating (0 none, 1 Again, 2 Good, 3 Easy), encoded using ReviewFlag in section 5.1.
+D07 Review modes: All cards, NotFlagged, Again, Good, Easy. NotFlagged is the default and means no rating, regardless of flag.
+D08 Review navigation: Previous and rating actions. No Next or Skip control. Rating the final card returns to Home.
+D09 Quick Add: add a card from Review without changing the current review session or current card.
+D10 Search query: “Deck name: Card Name” with an optional selected phrase or one-time text appended after one space.
+D11 Saved search phrases: maximum five; stable order; no eviction or reorder on selection.
+D12 Import: validate all selected files before changing data; apply the chosen import mode atomically to IndexedDB.
+D13 Export: ZIP containing one CSV per deck.
+D14 Backup/restore: complete JSON backup with validation and checksum.
+D15 Browser save: persist each change to IndexedDB. “Save” also writes changed linked deck files, reads them back and verifies them. Do not describe a file as saved unless read-back verification succeeds.
+D16 File links: per deck, only when the browser supports the File System Access API and the user grants access. Otherwise use downloads/exports.
+D17 Translation: optional Hindi only, behind a provider interface. It may be unavailable on static hosting if the Build 42 endpoint cannot be called safely from a browser. Do not add a proxy or expose a secret. Explain unavailability clearly.
+D18 Transliteration: off by default; deterministic Devanagari-to-Latin display transformation; never replace source text.
+D19 Description full-screen view: read-only, accessible button and 550 ms long press.
+D20 Other languages: out of scope.
+D21 Home order: Review, Summary, Your deck, Add a card.
+D22 Keyboard shortcuts: as specified in section 10.4 and listed in Help.
+D23 Accessibility: target WCAG 2.2 AA; automate axe checks and manually verify keyboard/screen-reader critical paths.
+D24 Responsive: breakpoints at 480 px and 900 px; reading width at most 720 px; touch targets at least 44 CSS px.
+D25 Visual language: preserve the supplied Build 42 design reference and use the design tokens in section 10.2. Accessibility fixes are allowed and must be documented.
+D26 PWA: manifest, icons, service worker, versioned cache and update prompt. Never activate a waiting service worker while unsaved changes or an operation is in progress.
+D27 CI/deployment: CI on pull requests and main. Deployment only from main after CI passes, using a protected GitHub environment and required reviewer if the repository plan/settings support it. If the chosen GitHub plan cannot enforce the required reviewer, do not claim that it does; document the limitation and use a manual approval/release gate.
+D28 Diagnostics: in-memory structured log; never log card text or personal content. Diagnostics UI only in development builds.
+D29 Security: strict, deployment-compatible Content Security Policy; render user content as text, not HTML; enforce import and storage limits.
+D30 Documentation: docs must describe the actual code and actual tested behaviour.
+
+4. PRODUCT OVERVIEW AND GLOSSARY
+
+The app lets users create and manage decks/cards; review cards with reveal, flip, Previous, rating, search and filters; see progress Summary; import/export CSV and ZIP; back up/restore; configure appearance and review options; and optionally show Hindi translation and transliteration.
+
+Target users use Android phones/tablets and Windows laptops/desktops with touch, mouse, keyboard and screen readers.
+
+Use these terms consistently:
+- Deck: named set of cards.
+- Card Name: question, CSV field flashcard. Form label: “Name / question”.
+- Description: answer, CSV field description. Form label: “Description / answer”.
+- Category: topic field in each card; it is not a deck.
+- Flag for Review: Y/N part of ReviewFlag. Stored/exported but no Build 43 UI control sets it.
+- Rating: Again, Good or Easy.
+- NotFlagged: cards with no rating, regardless of flag.
+- Library: all decks in this browser.
+- Save point: state at the last successful Save or Discard, or startup state if no changes are pending.
+- Unsaved changes: working state differs from the Save point.
+- Saved in this browser: working state has been committed to IndexedDB.
+- Saved to a file: linked file was written, read back and verified.
+
+5. DATA CONTRACTS
+
+5.1 CSV format
+
+- UTF-8. Export writes BOM; import accepts BOM or no BOM.
+- Current header exactly: key,category,flashcard,description,ReviewFlag
+- Legacy header exactly: category,flashcard,description,ReviewFlag. Generate keys on import.
+- Trim header cells before comparison. Reject other headers with: “Invalid header. Expected exactly: key,category,flashcard,description,ReviewFlag (or legacy header without key).”
+- Comma separator. Export uses CRLF. Import accepts CRLF, LF and bare CR.
+- Export quoting: quote a field if it contains comma, double quote, CR or LF; double each quote inside quoted field. Do not quote other fields.
+- Export has no trailing line break.
+- Import supports quoted commas and embedded line breaks; doubled quote means one quote. A quote in an unquoted field is invalid. After closing quote, only comma, CR, LF, space or tab is permitted. Unclosed quote is invalid.
+- Parser errors: “CSV parsing error: <reason> (check quotes and line breaks).” Reasons: “Unclosed quoted field”, “Quote inside an unquoted field”, “Unexpected character after closing quote”.
+- Every record has exactly five fields for current format or four for legacy.
+- Blank line in the middle is an error. Blank trailing lines are ignored.
+- Trim key, category and ReviewFlag. Preserve flashcard and description exactly.
+- Within one file, category values differing only by case use the first spelling encountered.
+- ReviewFlag is case-insensitive and stored uppercase: Y, N, Y1/N1 (Again), Y2/N2 (Good), Y3/N3 (Easy). Y0/N0 are accepted as Y/N and counted in import summary.
+- Reject any other ReviewFlag with: “ReviewFlag must be Y, N, Y1/N1, Y2/N2 or Y3/N3”.
+- Category, flashcard and ReviewFlag are required. Current-format key is required. Description may be empty.
+- Report row errors with line numbers: first 20, then “and N more”. Reasons include wrong number of fields, missing category, missing flashcard, invalid ReviewFlag, empty key and duplicate key.
+- Any invalid selected file rejects the entire import. Apply no changes.
+- Header-only file is a valid empty deck.
+
+5.2 Keys
+
+- Format: categorySlug-hhh where categorySlug removes every whitespace character from category and sequence has at least three digits. Card 1000 uses four digits.
+- Legacy keys are generated per category, case-insensitively, in file order starting at 001.
+- Gaps are retained; keys need not be contiguous.
+- Key uniqueness is per deck. Duplicate keys in one file reject the file. A key colliding with another existing card in the same deck is regenerated to the next free sequence for that slug and reported.
+- Editing a card’s category regenerates its key from the new category slug.
+
+5.3 Card identity and duplicate questions
+
+- Content identity is lower-case trimmed category + exact flashcard + exact description, joined with NUL.
+- Within a deck, equal content identities are the same card for merge and review-state matching.
+- Duplicate question means trimmed, lower-case Card Names match within a deck. Add/Edit must reject duplicate questions with a clear inline message.
+
+5.4 Deck names and ZIP
+
+- A CSV file creates/replaces the deck named from the filename without the .csv extension, case-insensitive.
+- ZIP entry deck names use the same rule after removing a trailing _YYYYMMDD_HHMMSS.
+- Export filename: Flashcards_<YYYYMMDD_HHMMSS>.zip using local time.
+- ZIP contains one CSV per deck. Empty decks produce header-only CSVs.
+- Safe filename: remove \ / : * ? " < > | and control characters; remove whitespace runs; trim trailing dots/spaces; use Deck if empty. Append underscore to Windows reserved names (CON, PRN, AUX, NUL, COM1–COM9, LPT1–LPT9, including extension cases). Resolve collisions with “ (2)”, “ (3)”, etc.
+- ZIP writer uses stored method 0, UTF-8 names, CRC-32 and standard ZIP directory records.
+- ZIP reader supports methods 0 and 8 where DecompressionStream("deflate-raw") is available. Reject unsupported methods with “Unsupported ZIP compression method in <entry>.” Ignore directories, non-CSV entries and nested archives. CRC mismatch rejects the ZIP.
+- Ignore Flashcard_<stamp>.csv when per-deck CSV files also exist in the same ZIP, because it duplicates them. Otherwise import it as deck Flashcard.
+- Import must handle Build 42 ZIP exports containing per-category CSVs and a combined Flashcard_<stamp>.csv without duplicating cards.
+
+5.5 JSON backup
+
+Format “flashcards-backup”, version 1. Fields:
+- format: “flashcards-backup”
+- version: 1
+- createdAt: UTC ISO 8601
+- app: {name: “Flashcards”, build: 43}
+- settings: section 5.7 settings object
+- searchPhrases: up to five strings in stored order
+- decksJson: JSON text of the decks array
+- checksum: {algorithm: “SHA-256”, value: lowercase hex SHA-256 of decksJson encoded UTF-8}
+
+Deck object: id UUID, name, cards. Card object: id UUID, key, category, flashcard, description, reviewFlag.
+
+Restore:
+- Reject missing/wrong format: “This file is not a Flashcards backup.”
+- Reject version above 1: “This backup needs a newer version of Flashcards.”
+- Verify checksum; mismatch: “The backup is damaged (checksum mismatch). Nothing was restored.”
+- Validate every deck/card, unique non-empty deck names max 200 chars, unique UUIDs.
+- Confirm with deck/card counts before restore.
+- Replace library in one IndexedDB transaction and write Save point snapshot. Failure must leave existing library unchanged.
+- Never include file handles, translation cache or secrets in backup.
+
+5.6 Limits
+
+- CSV max 10 MB; ZIP max 10 MB; all selected import files total max 50 MB; uncompressed CSV content in one ZIP max 50 MB.
+- Max 20,000 cards per import; max 100,000 cards per library.
+- Card Name and Description max 20,000 characters each.
+- Saved search phrase max 500 characters.
+- Reject an operation exceeding any limit before applying changes. State the limit in the error.
+
+5.7 Settings
+
+Version 1:
+- theme: system/light/dark; default system.
+- nameAlign and descriptionAlign: left/center/right; default left.
+- nameSize: integer 14–36 px; default 20.
+- descriptionSize: integer 12–32 px; default 18.
+- jumble: boolean; default false.
+- saveMode: manual/5/15/30 minutes; default manual.
+- transliteration: boolean; default false.
+- translationDisclosureAccepted: boolean; default false.
+Invalid stored settings are read using defaults and corrected on next settings save.
+
+5.8 Other records
+
+- searchPhrases: up to five unique strings in fixed stored order; remove case-insensitive duplicates on load, keeping first.
+- selectedPhrase: selected phrase or none.
+- snapshots: lastKnownGood Save point and damaged library copy for diagnostics/recovery.
+- fileLinks: per-deck deckId, file name, file handle, linkedAt, SHA-256 of last verified file text.
+- translations: key en-hi:v2: + exact source text; value Hindi text and savedAt; max 400, evict oldest first.
+- meta: schema version, integer library revision incremented on every data change, last auto-save time.
+
+5.9 IndexedDB
+
+Database “flashcards”, version 1.
+Stores:
+- meta, key path key
+- decks, key path id
+- cards, key path id, index deckId
+- fileLinks, key path deckId
+- snapshots, key path slot
+- translations, key path key, index savedAt
+
+Schema upgrades must be versioned, idempotent and non-destructive. Never delete user data during upgrade. If stored schema is newer than app supports, stop writes and show: “Your data was saved by a newer version of Flashcards. Update the app to continue.”
+Build 42 Android app data is not directly visible to this web origin. Migration is CSV, ZIP or JSON backup import only.
+
+6. APPLICATION SCREENS AND WORKFLOWS
+
+6.1 General shell
+- Provide a consistent app header, page title, navigation, status/feedback region and footer where shown by the design reference.
+- Use the same visual language across Home, Review, Settings, Filter, Import, Help and confirmation screens.
+- Keep primary actions obvious; destructive actions require confirmation.
+- Do not use browser alert/confirm for normal app flows. Use accessible in-app dialogs.
+- All dialogs must trap focus while open, restore focus on close, support Escape where safe and expose meaningful labels.
+
+6.2 Home
+Order sections exactly:
+1. Review
+2. Summary
+3. Your deck
+4. Add a card
+
+Review entry starts a session using the selected review mode and deck selection.
+Summary shows totals and rating/flag breakdowns. Summary shortcuts open the corresponding Review set.
+Your deck lists deck names and card counts and supports deck selection.
+Add a card opens the add form.
+Show empty states with a useful next action. Do not show misleading zero-state actions as enabled.
+
+6.3 Review
+- Show current deck and position/count context.
+- Show Card Name first. Description is revealed by the established reveal/flip interaction.
+- Preserve independent Card Name/Description alignment and font sizes.
+- Previous moves to the prior eligible card and does not alter ratings.
+- Rating actions: Again, Good, Easy. Store rating and preserve the flag component.
+- There is no Next or Skip button. Rating advances to the next eligible card. Rating the last card returns to Home and updates Summary.
+- A review session uses a stable ordered list of eligible card IDs. Jumble OFF keeps source order. Jumble ON shuffles once at session start; order remains stable within that session.
+- Review state changes must not silently change the current session’s order or duplicate cards.
+- Full-screen Description view is read-only and exits without changing card/review state.
+- Translation and transliteration controls, if available, must not alter original text or review state.
+
+6.4 Filter
+- Default deck scope: all decks.
+- Allow one or multiple deck selections.
+- Filter results must include only cards belonging to selected decks.
+- Show selected deck(s), result count and a clear empty state.
+- Starting Review from Filter uses the filtered set and preserves the chosen review mode.
+- Changing a filter must not modify cards or review ratings.
+
+6.5 Add/Edit/Delete and Quick Add
+- Add and Edit use fields for Deck, Category, Card Name and Description.
+- New card Category defaults to the deck’s category/name according to the existing app rule; when a new deck is created, default category to the deck name.
+- Reject empty/whitespace-only Category or Card Name and duplicate Card Names within a deck.
+- Edit preserves stable card identity and review state unless the user explicitly changes an allowed field.
+- Changing deck/category regenerates key according to section 5.2.
+- Delete requires confirmation and deletes only the selected card.
+- Main Review has no Delete action.
+- Quick Add is available from Review. It uses the same fields/validation as Home Add, saves the new card, then returns to the same Review card and position without resetting the session.
+
+6.6 Search
+- Search opens Google Search using the exact query: trimmed “Deck name: Card Name”, then a space and selected saved phrase or one-time text if present.
+- Open search in a new browser tab/window using a user-initiated action. If popup is blocked, show a clear fallback link the user can activate.
+- Do not send card content to any other service or log it.
+- Search phrase selection does not reorder the saved phrase list.
+
+6.7 Saved search phrases
+- Maximum five phrases.
+- New phrase appends to bottom.
+- Existing phrase selection does not duplicate or reorder it.
+- Editing replaces the selected phrase in place.
+- Delete removes selected phrase and frees a slot.
+- Sixth distinct phrase is rejected with an inline message.
+- Preserve order across reload, backup and restore.
+
+6.8 Settings
+- Accessible from Home and Review.
+- Return to the exact originating screen and Review position.
+- System/Light/Dark theme applies consistently.
+- Name and Description alignment and size controls operate independently.
+- Preview changes immediately.
+- Save persists settings. Discard restores last committed settings.
+- Unsaved settings changes prompt Save, Discard or Stay when leaving.
+- Jumble OFF preserves source order. Jumble ON shuffles eligible cards once per new Review session, not on each navigation.
+- Manual save mode schedules no timed file-save attempt. 5/15/30 schedule one replaceable timer, not overlapping timers.
+- Settings are isolated from deck/card/review data.
+
+7. DATA SAFETY, SAVE, RECOVERY AND IMPORT/EXPORT
+
+7.1 Persistence model
+- Persist each user data change to IndexedDB promptly.
+- Treat IndexedDB commit as the browser-save boundary.
+- Use transactions for logically related changes.
+- Do not update UI to a committed state before the transaction succeeds.
+- Display clear status: saved in this browser, unsaved, saving, saved to file, or file save failed.
+- Do not rely on unload events to save critical data.
+
+7.2 Save point and recovery
+- Maintain a lastKnownGood snapshot representing the last successful Save or Discard state.
+- Keep enough recovery information to restore the most recent valid committed revision after an interrupted or damaged operation.
+- Validate data on startup before enabling writes.
+- If stored data is invalid, preserve a damaged copy for diagnostics and recover from lastKnownGood where possible. Never silently overwrite the damaged copy.
+- If recovery is incomplete, explain what may be missing and ask before destructive fallback.
+- Simulate interrupted writes and corrupted snapshots in automated tests.
+
+7.3 Manual and timed Save
+- Browser copy is persisted after every change.
+- Save writes each changed linked deck file, reads it back, parses/validates it and compares expected content.
+- A file is marked verified only after read-back succeeds.
+- For multiple linked files, report results per deck. A partial failure must not be reported as full success.
+- Preserve pending/recovery state after any failed file write or verification.
+- Discard returns working data to the Save point and does not delete source files.
+- Timed save runs only in 5/15/30 modes; ensure at most one timer exists. Pause/guard during import, restore, save or other mutation.
+- File System Access API availability and permission may change. Handle denied/revoked permission without data loss.
+- Where file picker is unavailable, explain that browser save is complete and provide Export as the portable file workflow.
+
+7.4 Import
+- Support one or multiple CSV files and ZIP containing CSV files.
+- Parse and validate every selected file fully before applying any changes.
+- If any file fails, reject the whole selected batch; make no changes.
+- With an existing library, offer:
+  1. Merge (default)
+  2. Replace these decks
+  3. Replace library
+- Show a preview/summary: files, target decks, cards added/replaced/skipped, key renumberings, Y0/N0 normalisations and errors.
+- Merge matches by content identity within the same deck. Preserve existing card IDs and review state for matched cards; new cards receive UUIDs.
+- Replace these decks replaces only decks represented by selected files.
+- Replace library replaces all decks only after explicit confirmation.
+- Apply import atomically in IndexedDB.
+- Unsaved changes block import with exact message: “Unsaved changes. First save or discard”.
+- Selection state should remain understandable when user returns from the import preview; do not unexpectedly reload or reset unrelated decks.
+
+7.5 Export
+- Export a ZIP with one CSV per deck using section 5 rules.
+- Use two steps: prepare/preview, then explicit download.
+- Show deck count and card count before download.
+- Ensure filenames are safe and unique.
+- A failed ZIP generation must not alter library data.
+
+7.6 Backup and restore
+- Export complete JSON backup as section 5.5.
+- Restore validates format, version, checksum, schema, IDs, deck names, cards and all limits before mutation.
+- Show deck/card totals and require explicit confirmation.
+- Replace library in one transaction. On failure, retain the existing library.
+- Backup excludes file handles, translation cache and secrets.
+- Restore should not silently recreate file links.
+
+7.7 Data reset
+- Reset is destructive and must require a clear confirmation naming what will be deleted.
+- Never use reset as a troubleshooting workaround.
+- Do not delete data during upgrade or test setup.
+- Automated tests must use isolated temporary databases and fixtures.
+
+8. TRANSLATION AND TRANSLITERATION
+
+8.1 Hindi translation
+- Hindi only. Provider interface must be separate from UI and storage.
+- Default provider may use the Build 42 Android endpoint only if browser CORS, endpoint availability, terms and security are verified.
+- No private key or secret may be embedded in client code.
+- If the endpoint is not browser-compatible, show “Hindi translation is unavailable in this version” (or a similarly clear message). Do not add a proxy/backend.
+- Obtain disclosure acceptance before the first translation request. Explain that selected text is sent to the configured provider.
+- Never send more data than the exact field being translated.
+- Cache by exact source text and provider/version key; cap 400 entries, oldest removed first.
+- Handle timeout, offline, rate limit, invalid response and provider error. Preserve original text in all cases.
+- Translation must never block review navigation or saving.
+
+8.2 Transliteration
+- Off by default.
+- Deterministic Devanagari-to-Latin transformation.
+- Display alongside or as an optional view; never overwrite source text.
+- Test representative consonants, vowels, matras, virama, anusvara, chandrabindu and punctuation. Document limitations.
+
+9. VISUAL DESIGN, RESPONSIVENESS AND PERFORMANCE
+
+9.1 Design
+- Use supplied Build 42 design images as visual references. Preserve the established overall look and feel; do not redesign without approval.
+- Define CSS custom properties for colour, typography, spacing, radius, borders, shadows and focus rings.
+- Avoid scattered magic numbers.
+- Use system fonts only. No external font requests.
+- Light, dark and system themes must have readable contrast.
+
+9.2 Responsive layout
+- Breakpoints: 480 px and 900 px.
+- Main reading content max width 720 px.
+- Touch targets at least 44×44 CSS px.
+- No horizontal page overflow at supported widths.
+- Review card must remain readable and usable in portrait and landscape.
+- On Windows, support keyboard and mouse without requiring touch.
+- Respect browser zoom and text scaling; do not lock viewport zoom.
+
+9.3 Performance requirements
+- Keep initial JavaScript and CSS small; avoid unnecessary bundles and libraries.
+- Load feature modules when needed where this reduces initial work without making navigation fragile.
+- Do not render the full library into the DOM. Use filtered/virtualised or paginated rendering only when measured library size makes it necessary; keep implementation simple for normal libraries.
+- Avoid repeated full-library scans in render loops. Precompute indexes/counts when justified by profiling.
+- Debounce only expensive search/filter work; never debounce persistence in a way that risks data loss.
+- Avoid long synchronous tasks on the main thread.
+- Use requestAnimationFrame for visual updates only, not for persistence guarantees.
+- Target on representative mid-range Android hardware:
+  - first meaningful app screen after cached load: under 2 seconds;
+  - ordinary tap-to-feedback: under 100 ms;
+  - no avoidable main-thread task over 50 ms during common review navigation.
+- These are targets, not claims. Record test device/browser and measured results. If hardware is unavailable, mark NOT RUN.
+
+10. ACCESSIBILITY AND INPUT
+
+10.1 Accessibility
+- Target WCAG 2.2 AA.
+- Semantic HTML and native controls first.
+- Visible focus indicator, logical tab order, labelled inputs and buttons.
+- Announce review position, save status, validation errors and important state changes with appropriate live regions.
+- Colour is never the only indicator.
+- Respect reduced-motion preference.
+- Dialogs have accessible names, focus management and keyboard operation.
+- Automated axe checks are necessary but not sufficient. Manually verify keyboard and screen-reader paths for Home, Review, Add/Edit, Settings, Import and Restore.
+
+10.2 Keyboard
+- Provide shortcuts for Review reveal/flip and rating actions only where they do not conflict with typing in inputs.
+- Do not trigger shortcuts while focus is in input, textarea, select, contenteditable or dialog text entry.
+- Document the exact shortcut mapping in Help and test it.
+- Escape closes a safe non-destructive overlay or returns to the prior view; it must not silently discard changes.
+- Keep all controls reachable without a pointer.
+
+10.3 Long press
+- Description full-screen can be opened by an accessible labelled button and a 550 ms long press.
+- Long press must not prevent ordinary tap, scrolling, text selection or assistive-technology activation.
+- Provide pointer cancellation and avoid duplicate activation.
+- Full-screen view is read-only and closable by a labelled control and Escape where safe.
+
+11. ARCHITECTURE AND MODULARITY
+
+11.1 Architectural principles
+- Keep the architecture simple and explicit. Prefer plain functions and small modules over classes, service containers, global event buses or elaborate state frameworks.
+- One-way dependency flow: UI/features → application use cases → domain → ports/interfaces; infrastructure adapters implement storage, file, translation and browser APIs.
+- Domain modules must not import DOM, IndexedDB, file APIs or UI modules.
+- UI modules must not contain CSV parsing, key-generation, merge or persistence business rules.
+- Avoid circular dependencies and hidden shared mutable state.
+- Avoid giant “utils.js” files. Place helpers beside the domain that owns them.
+- Do not create abstraction without at least two real consumers or a clear testability/portability reason.
+
+11.2 Suggested module layout
+src/
+  app/             bootstrap, routing/navigation, app state coordination
+  domain/          card, deck, review, identity, validation and pure rules
+  features/
+    home/
+    review/
+    cards/
+    filter/
+    search/
+    settings/
+    import/
+    export/
+    backup/
+  data/
+    indexeddb/     database, repositories, schema migrations
+    csv/           parser, encoder, validation
+    zip/           ZIP reader/writer and CRC
+    backup/        backup format/checksum/validation
+  platform/        browser capability detection, file access, downloads
+  services/        translation provider/cache, logging
+  ui/              shared dialogs, notices, controls and accessibility helpers
+  styles/          tokens, base, layout and feature styles
+  tests/           fixtures, helpers and test documentation
+
+This is a guide, not a mandate to create empty folders. Keep a file only when it owns a meaningful responsibility.
+
+11.3 Module contracts
+- Export named functions; avoid default exports unless there is a clear reason.
+- Keep modules cohesive and preferably under 300 lines. A larger module is acceptable when splitting would obscure one responsibility; document the reason.
+- Define public APIs at module boundaries.
+- Do not import internal implementation details across feature boundaries.
+- Use dependency injection for external effects where it materially improves deterministic testing; do not build a generic dependency-injection framework.
+- Keep state transitions testable as pure functions where possible.
+- Document the dependency direction in docs/architecture.md.
+
+11.4 State and rendering
+- Keep one authoritative application state model.
+- Make state changes through explicit actions/use cases.
+- Render from state; do not use DOM contents as the data store.
+- Avoid full-page re-render on every small state change when it harms responsiveness or focus.
+- Preserve focus, scroll position and current Review card when navigating to Settings or Quick Add and returning.
+- Do not hold stale references to deleted/replaced cards.
+
+12. AUTOMATED TESTING AND REGRESSION
+
+12.1 Test strategy
+Use a layered test pyramid:
+1. Unit tests for pure domain, CSV, ZIP, key, identity, review and settings rules.
+2. Integration tests for IndexedDB repositories, transactions, import/restore and file adapters with fakes.
+3. DOM/component tests for validation, dialogs, focus, review interactions and screen state.
+4. Playwright end-to-end tests for real browser workflows.
+5. Accessibility tests with axe plus manual keyboard/screen-reader checks.
+6. Manual physical-device tests for Android-specific browser/PWA behaviour and Windows browser installation where available.
+
+12.2 Mandatory unit/integration coverage
+- CSV current and legacy headers, BOM/no BOM, UTF-8, commas, quotes, embedded CR/LF, CRLF/LF/bare CR, blank lines, empty descriptions, malformed quoting, wrong field counts, invalid flags, duplicate keys and header-only files.
+- Key generation, gaps, case-insensitive collisions and category changes.
+- Content identity, duplicate Card Name rejection and merge review-state preservation.
+- ZIP stored/deflate support, CRC, unsafe names, duplicate filenames, ignored combined file and malformed archives.
+- Backup checksum, unsupported version, invalid schema, duplicate IDs, size limits and atomic restore failure.
+- IndexedDB create/read/update/delete, transaction abort, quota/error handling, schema migration and newer-schema read-only mode.
+- Save point, discard, recovery, interrupted writes and corrupt snapshot fallback.
+- Review modes, rating updates, Previous, final-card return Home, stable jumble order and Quick Add preserving session.
+- Filter single/multiple decks and empty results.
+- Search query exact formatting and saved phrase order/cap/edit/delete.
+- Settings preview/save/discard and timed-save scheduling without overlapping timers.
+- Translation unavailable/error/timeout/cache/disclosure and source-text preservation.
+- Transliteration deterministic fixtures.
+- File permission denied/revoked and read-back mismatch.
+
+12.3 Mandatory end-to-end workflows
+- Fresh launch → add deck/card → review → rate → reload → verify persistence.
+- Add/edit/delete card and duplicate validation.
+- Quick Add while reviewing → return to same card and position.
+- Filter one/multiple decks → start review → verify only matching cards.
+- Settings change → preview → discard; repeat with Save and reload.
+- Import valid multiple CSVs; then invalid one among valid files and verify nothing changed.
+- Merge, Replace these decks and Replace library with before/after data assertions.
+- Export ZIP → import it into a clean test profile → compare deck/card content and review states.
+- JSON backup → restore → compare library/settings/search phrases; corrupted checksum must be rejected without mutation.
+- Simulate file-save failure/read-back mismatch and verify recovery state.
+- Offline reload after first successful online load.
+- PWA update while clean, while dirty and while an operation is active.
+- Keyboard-only use of critical workflows.
+
+12.4 Golden regression fixtures
+- Keep version-controlled fixtures for Build 42 CSV and ZIP compatibility, including the supplied sample CSV files.
+- Store expected parsed records and expected exported bytes where byte-level compatibility is required.
+- Test four-column and five-column formats, BOM, multiline text and ReviewFlag values.
+- Do not silently update golden expected outputs just to make a failing test pass. Explain intentional format changes and obtain approval first.
+
+12.5 Test quality rules
+- Tests must assert observable outcomes, not merely that a function was called.
+- Avoid flaky timing-based tests; use controlled clocks and deterministic random seeds.
+- Each test must isolate its database and clean up its own fixtures.
+- Do not use real user data in automated tests.
+- A test skipped due to missing browser capability must be reported as SKIPPED, not PASS.
+- Maintain a traceability matrix mapping requirement IDs to tests and manual checks.
+
+13. QUALITY, SECURITY AND ERROR HANDLING
+
+13.1 Code quality
+- ESLint and Prettier run in CI.
+- No circular module dependencies.
+- No uncaught promise rejections or console errors in tested workflows.
+- No dead feature flags or unused modules.
+- Keep comments focused on non-obvious reasoning, invariants and browser limitations.
+- Avoid duplicated business rules.
+
+13.2 Security
+- Render user-supplied strings with textContent or safe DOM APIs; do not inject user text as HTML.
+- Validate file names, file sizes, ZIP structure, CSV rows and backup schema before mutation.
+- Use a strict Content Security Policy compatible with GitHub Pages and the chosen translation/search behaviour. Do not use unsafe-inline/eval as a shortcut. If a meta CSP cannot express a required directive, document the exact limitation and apply the strongest supported policy.
+- No secrets, access tokens or private keys in repository or client bundle.
+- No external script/font/analytics requests.
+- Do not log card content, descriptions, search query text, file contents or backup data.
+
+13.3 Error handling
+- Errors must be actionable and user-readable.
+- Keep technical detail in development diagnostics only; do not expose stack traces in the normal UI.
+- Preserve user input when validation fails.
+- For every destructive or multi-step operation, define what remains unchanged on failure.
+- Never show success before the underlying operation commits/verifies.
+- Distinguish unsupported browser capability, permission denial, offline state, quota exhaustion, malformed file and unexpected internal failure.
+
+14. PWA, CI AND DEPLOYMENT
+
+14.1 PWA
+- Provide valid web app manifest, icons, theme colour and start URL.
+- Configure GitHub Pages project-site base path correctly for every asset, route, manifest URL and service worker scope.
+- Service worker caches only the app shell and versioned static assets; do not cache personal data or translation responses in Cache Storage.
+- Use explicit cache versioning and remove only obsolete app-owned caches.
+- Offline launch after first successful load must show the app and local library.
+- If an update is waiting, show a clear prompt. Do not activate while there are unsaved changes or an operation is running.
+- On activation, preserve IndexedDB data and handle schema migration safely.
+
+14.2 Continuous integration
+On pull requests and pushes to main, run:
+- clean install from package-lock.json;
+- formatting check;
+- lint;
+- unit and integration tests;
+- DOM tests;
+- Playwright end-to-end tests in supported CI browsers;
+- axe accessibility tests;
+- circular dependency check;
+- production build;
+- build output/path validation for GitHub Pages;
+- test coverage report and threshold check.
+
+CI must fail on test failures, lint errors, circular dependencies, broken links/assets, invalid manifest, missing service-worker assets or production build failure.
+Do not mark tests successful if a job was skipped or not run.
+
+14.3 Deployment gate
+- Deployment only from main after required CI passes.
+- Protect deployment with GitHub environment approval where supported by repository settings/plan.
+- If reviewer protection is unavailable, deployment must remain a manual owner-triggered action; document this limitation.
+- Never deploy a feature branch automatically to production.
+- Verify deployed URL, manifest, service worker scope, offline launch and version after deployment.
+- No deployment without explicit owner approval.
+
+14.4 Versioning
+- Show Build 43 in app metadata/about information.
+- Use a single source of truth for app version/build metadata.
+- Service worker cache version must change with production releases.
+- Document release changes and known limitations.
+
+14.5 Documentation
+Maintain:
+- README.md: purpose, features, supported browsers, local setup, build/test commands, deployment and limitations.
+- docs/architecture.md: module map, dependency direction, data flow and storage design.
+- docs/data-format.md: CSV, ZIP and JSON backup contracts.
+- docs/testing.md: test layers, commands, fixtures, coverage and manual checks.
+- docs/decisions.md: material technical/product decisions and deviations.
+- docs/known-limitations.md: browser/provider limitations and unresolved issues.
+- docs/release-checklist.md: release gates and evidence.
+- docs/requirements-traceability.md: requirement-to-test mapping.
+Documentation must match the implemented behaviour. Do not claim unsupported features.
+
+15. OBSERVABILITY AND DIAGNOSTICS
+
+- Use a small in-memory structured logger with levels and timestamps.
+- Never log Card Name, Description, search query, CSV/ZIP contents, backup data, user identifiers or secrets.
+- Diagnostics panel is development-only and must not ship enabled in production.
+- Record non-sensitive operation type, duration, outcome and error category.
+- Do not add remote telemetry or analytics.
+- Provide a user-facing way to copy a redacted diagnostic summary only if it contains no user content or secrets.
+
+16. IMPLEMENTATION PHASES
+
+Phase 0 — Discovery and plan
+- Inspect supplied Build 42 source, documentation, sample CSVs and design references.
+- Verify the supplied archive and record the exact source commit.
+- Inventory existing behaviours and identify gaps against this prompt.
+- Produce docs/architecture.md draft, docs/decisions.md and requirements traceability matrix.
+- Do not modify Android source/repository.
+
+Phase 1 — Project foundation
+- Set up Vite, ES modules, lint/format, Vitest, Playwright and CI.
+- Establish GitHub Pages base-path strategy and a minimal working PWA shell.
+- Add test fixtures and baseline tests before implementing feature behaviour.
+
+Phase 2 — Domain and storage
+- Implement deck/card models, identity, keys, review rules and settings validation.
+- Implement IndexedDB schema/repositories, transaction helpers and snapshots.
+- Test failure, abort, quota and migration paths.
+
+Phase 3 — CSV/ZIP/backup
+- Implement parser, encoder, validation, ZIP read/write and JSON backup/restore.
+- Establish golden fixture compatibility with Build 42.
+- Complete atomicity and malformed-input tests before UI integration.
+
+Phase 4 — Core UI
+- Implement Home, Review, Add/Edit/Delete, Filter, Summary, Search and Quick Add.
+- Preserve visual reference and interaction requirements.
+- Add DOM and Playwright workflows as each feature is completed.
+
+Phase 5 — Settings and optional language features
+- Implement appearance, jumble, save mode and transliteration.
+- Add Hindi provider adapter only after browser compatibility/security is verified.
+- If unavailable, implement and test the unavailable state.
+
+Phase 6 — File linking and data safety
+- Implement file picker/linking only where supported.
+- Add verified file save, permission handling, partial failure reporting and recovery.
+- Test interrupted and failed writes.
+
+Phase 7 — Accessibility, responsiveness and performance
+- Complete axe and keyboard checks.
+- Test representative mobile and desktop viewport sizes.
+- Profile realistic library sizes and optimise only measured bottlenecks.
+
+Phase 8 — Release hardening
+- Run complete regression suite and golden fixtures.
+- Resolve all release-blocking defects.
+- Complete documentation and traceability.
+- Produce a candidate build and test report.
+- Do not deploy until owner approval.
+
+17. ACCEPTANCE, RELEASE AND FINAL REPORT
+
+17.1 Release gates
+A release candidate is acceptable only when:
+- All mandatory automated tests pass.
+- No known data-loss, corruption or import/restore atomicity defect remains.
+- Golden CSV/ZIP compatibility tests pass.
+- PWA install/offline/update tests pass in supported browsers.
+- Accessibility automated checks pass and manual critical-path checks are recorded.
+- Responsive checks pass at representative Android and Windows viewports.
+- No critical/high security issue remains.
+- Documentation and traceability match the implementation.
+- Every requirement is marked PASS, FAIL, PARTIAL, DEFERRED or NOT RUN with evidence.
+- All limitations are disclosed.
+
+17.2 Evidence rules
+- Report exact command, CI run/workflow and commit for automated results.
+- Report browser/device, OS, version and steps for manual checks.
+- Separate automated browser tests from physical-device validation.
+- Build success is not proof of device behaviour.
+- A passing axe scan is not proof of complete accessibility.
+- A successful download is not proof that restore works.
+- Do not invent APKs, web URLs, screenshots, hashes, test results or CI identifiers.
+
+17.3 Final deliverables
+Provide:
+1. Source repository and exact commit.
+2. Build/deployment status and URL, only if actually deployed and verified.
+3. Test summary with pass/fail/skipped counts and evidence.
+4. Requirement traceability matrix.
+5. Manual device/browser validation checklist with unrun items clearly marked.
+6. Known limitations and deferred items.
+7. Architecture/module map and key design decisions.
+8. Data compatibility results for supplied sample CSVs and Build 42 exports.
+9. Release notes.
+10. Exact instructions to run locally, test, build and deploy.
+
+17.4 Change control
+- Do not add unrequested features.
+- Do not alter CSV/backup contracts without explicit approval.
+- Do not modify Android source or repository.
+- Do not merge/deploy/publish without owner approval.
+- If an enhancement is proposed for a later build, document it separately rather than expanding Build 43.
+- Keep commits small and descriptive; use feature branches and pull requests.
+- Do not rewrite history or force-push shared branches without approval.
+
+END OF AUTHORITATIVE BUILD 43 SPECIFICATION
