@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f6f7">
+  <meta name="description" content="A simple, offline-ready flashcard study app.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon-192.png">
+  <title>Flashcards · Build 43</title>
+</head>
+<body>
+  <main id="app" class="shell">
+    <header class="topbar"><div><p class="eyebrow">BUILD 43 · OFFLINE STUDY</p><h1>Flashcards</h1></div><button id="settingsButton" class="icon-button" aria-label="Settings">⚙</button></header>
+    <p id="status" class="status" role="status" aria-live="polite">Saved in this browser</p>
+    <section id="homeScreen">
+      <section class="panel review-launch"><div><p class="eyebrow">READY WHEN YOU ARE</p><h2>Review your cards</h2><p class="muted" id="reviewCount">Add cards or import a CSV to begin.</p></div><button id="startReview" class="primary" disabled>Start review</button></section>
+      <section class="panel"><div class="section-heading"><h2>Summary</h2><span id="totalCount" class="pill">0 cards</span></div><div id="summary" class="summary-grid"></div></section>
+      <section class="panel"><div class="section-heading"><h2>Your decks</h2><button id="importButton">Import CSV</button></div><div id="deckList" class="deck-list"><p class="muted">No decks yet. Add your first card or import a CSV file.</p></div><div class="toolbar"><button id="exportButton" disabled>Export CSV</button><button id="backupButton">Backup</button><label class="button-like">Restore<input id="restoreInput" type="file" accept="application/json,.json" hidden></label></div><input id="csvInput" type="file" accept=".csv,text/csv" hidden></section>
+      <section class="panel"><h2>Add a card</h2><form id="addForm" class="card-form"><label>Deck<input id="deckName" list="deckOptions" placeholder="e.g. Biology" required maxlength="200"></label><datalist id="deckOptions"></datalist><label>Category<input id="category" placeholder="e.g. Cells" required></label><label>Name / question<input id="cardName" maxlength="20000" required></label><label>Description / answer<textarea id="description" rows="4" maxlength="20000"></textarea></label><button class="primary" type="submit">Add card</button></form></section>
+    </section>
+    <section id="reviewScreen" class="hidden">
+      <div class="review-head"><button id="backHome">← Home</button><span id="reviewPosition" class="pill">0 / 0</span></div>
+      <label class="mode-label">Review mode<select id="reviewMode"><option value="NotFlagged">Not rated</option><option value="All">All cards</option><option value="Again">Again</option><option value="Good">Good</option><option value="Easy">Easy</option></select></label>
+      <article class="flashcard" aria-live="polite"><p class="eyebrow" id="reviewDeck"></p><button id="revealButton" class="reveal-card"><span id="questionText">No card selected</span><span id="answerText" class="answer hidden"></span><small id="revealHint">Tap to reveal answer</small></button></article>
+      <div class="review-controls"><button id="previousButton">Previous</button><button id="againButton" class="rating again">Again</button><button id="goodButton" class="rating good">Good</button><button id="easyButton" class="rating easy">Easy</button></div>
+      <div class="toolbar"><button id="quickAddButton">Quick Add</button><button id="editCurrentButton">Edit</button></div>
+    </section>
+    <section id="settingsScreen" class="panel hidden"><div class="review-head"><button id="settingsBack">← Back</button><h2>Settings</h2></div><label>Theme<select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><label>Card Name size<input id="nameSize" type="range" min="14" max="36" value="20"></label><label>Description size<input id="descriptionSize" type="range" min="12" max="32" value="18"></label><button id="saveSettings" class="primary">Save settings</button></section>
+    <footer><span>Flashcards · Build 43</span><span id="offlineState">Checking connection…</span></footer>
+  </main>
+  <dialog id="editDialog"><form id="editForm" method="dialog" class="card-form"><h2>Edit card</h2><label>Deck<input id="editDeck" required maxlength="200"></label><label>Category<input id="editCategory" required></label><label>Name / question<input id="editName" required maxlength="20000"></label><label>Description / answer<textarea id="editDescription" rows="4" maxlength="20000"></textarea></label><div class="toolbar"><button value="cancel">Cancel</button><button id="saveEdit" class="primary" value="default">Save changes</button></div></form></dialog>
+  <dialog id="messageDialog"><h2 id="messageTitle">Flashcards</h2><p id="messageText"></p><button id="messageClose" class="primary">OK</button></dialog>
+  <script type="module" src="/src/app/main.js"></script>
+</body>
+</html>
