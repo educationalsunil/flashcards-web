@@ -1,14 +1,14 @@
 name: Deploy GitHub Pages
 on:
   push:
-    branches: [main]
+    branches: [feature/build-43-web]
   workflow_dispatch:
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency:
-  group: pages
+  group: pages-build-43
   cancel-in-progress: true
 jobs:
   build:
